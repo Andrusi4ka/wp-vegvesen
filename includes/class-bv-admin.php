@@ -7,8 +7,6 @@ class BV_Admin {
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_init', array( __CLASS__, 'register' ) );
-		// Who sees WP Vegvesen: administrators + the roles chosen in Settings (also allowed to save them).
-		add_filter( 'user_has_cap', array( 'BV_Settings', 'grant_access' ), 10, 4 );
 		add_filter( 'option_page_capability_bv', function () {
 			return BV_Settings::CAP;
 		} );

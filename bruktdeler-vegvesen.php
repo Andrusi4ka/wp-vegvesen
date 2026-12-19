@@ -3,7 +3,7 @@
  * Plugin Name:       WP Vegvesen
  * Plugin URI:        https://github.com/Andrusi4ka/wp-vegvesen
  * Description:       Vehicle lookup in Statens vegvesen by registration number or VIN. Provides variables (shortcodes and tokens), ready-made blocks and WPBakery elements that follow the theme's styling.
- * Version:           1.5.2
+ * Version:           1.6.0
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Relevant AS
@@ -20,11 +20,15 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BV_VERSION', '1.5.2' );
+define( 'BV_VERSION', '1.6.0' );
 define( 'BV_REPOSITORY', 'https://github.com/Andrusi4ka/wp-vegvesen/' );
 define( 'BV_FILE', __FILE__ );
 define( 'BV_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BV_URL', plugin_dir_url( __FILE__ ) );
+
+// Reports to Relevant (beacon/README.md): never on the site's own pages. The capability is BV_Settings::CAP.
+require_once BV_DIR . 'beacon/load.php';
+Relevant_Beacon_Loader::plugin( 'wp-vegvesen', __FILE__, 'WP Vegvesen', 'bv_access', 'Andrusi4ka/wp-vegvesen' );
 
 require_once BV_DIR . 'includes/class-bv-settings.php';
 require_once BV_DIR . 'includes/class-bv-icons.php';
@@ -34,6 +38,10 @@ require_once BV_DIR . 'includes/class-bv-context.php';
 require_once BV_DIR . 'includes/class-bv-render.php';
 require_once BV_DIR . 'includes/class-bv-shortcodes.php';
 require_once BV_DIR . 'includes/class-bv-rest.php';
+
+// Who sees WP Vegvesen: administrators + the roles chosen in Settings (also allowed to save them).
+// Not only in the admin: the daily report (cron) counts who has access.
+add_filter( 'user_has_cap', array( 'BV_Settings', 'grant_access' ), 10, 4 );
 
 if ( is_admin() ) {
 	require_once BV_DIR . 'includes/class-bv-admin.php';
@@ -47,21 +55,32 @@ if ( is_admin() ) {
 add_action( 'init', array( 'BV_Settings', 'load_textdomain' ), 0 );
 
 /**
- * Updates from GitHub: a new release (tag "vX.Y.Z" with the wp-vegvesen.zip built by
+ * Whether this copy is a git working copy (a ".git" folder in it): an update replaces the
+ * whole folder and would wipe the work in progress, so such a copy is never offered updates.
+ */
+function bv_is_working_copy() {
+	return (bool) apply_filters( 'bv_is_working_copy', file_exists( BV_DIR . '.git' ) );
+}
+
+/**
+ * Updates from GitHub: a new release (tag "vX.Y.Z" with the wp-vegvesen.zip and update.json made by
  * .github/workflows/release.yml) shows up under Plugins like any other update.
  * "View details" is filled from readme.txt (description, installation, FAQ, changelog).
+ * The site reads the release's update.json (.github/update-json.php), a plain file: GitHub's API
+ * allows 60 requests an hour from one server, too few for many sites with many plugins on it
+ * ("HTTP status code: 403"). Not for a git working copy.
  */
 function bv_updates() {
 	$library = BV_DIR . 'vendor/plugin-update-checker/plugin-update-checker.php';
 	// Only where WordPress looks for updates: the admin and its cron.
-	if ( ( ! is_admin() && ! wp_doing_cron() ) || ! file_exists( $library ) ) {
+	if ( ( ! is_admin() && ! wp_doing_cron() ) || ! file_exists( $library ) || bv_is_working_copy() ) {
 		return;
 	}
 	require_once $library;
 
-	$checker = YahnisElsts\PluginUpdateChecker\v5\PucFactory::buildUpdateChecker( BV_REPOSITORY, BV_FILE, 'wp-vegvesen' );
-	// The release's zip, which holds just the plugin (not the repository's dev files).
-	$checker->getVcsApi()->enableReleaseAssets( '/wp-vegvesen\.zip($|[?&#])/i' );
+	$checker = YahnisElsts\PluginUpdateChecker\v5\PucFactory::buildUpdateChecker( BV_REPOSITORY . 'releases/latest/download/update.json', BV_FILE, 'wp-vegvesen' );
+	// A file takes no questions: nothing about the site (its versions, its language) goes with the request.
+	$checker->addQueryArgFilter( '__return_empty_array' );
 }
 add_action( 'plugins_loaded', 'bv_updates' );
 

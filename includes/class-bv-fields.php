@@ -197,7 +197,7 @@ class BV_Fields {
 			$data['regnr']           = strtoupper( str_replace( ' ', '', $data['regnr'] ) );
 			$data['regnr_formatted'] = self::format_plate( $data['regnr'] );
 		}
-		$data['merke_modell'] = trim( ( $data['merke'] ?? '' ) . ' ' . ( $data['modell'] ?? '' ) );
+		$data['merke_modell'] = self::make_model( (string) ( $data['merke'] ?? '' ), (string) ( $data['modell'] ?? '' ) );
 		if ( ! empty( $data['merke'] ) ) {
 			$data['merke_logo'] = BV_Render::logo_url( $data['merke'] );
 		}
@@ -340,5 +340,13 @@ class BV_Fields {
 	/** Localised date (month names follow the site language). */
 	public static function date( $fmt, $ts ) {
 		return wp_date( $fmt, $ts, new DateTimeZone( 'UTC' ) );
+	}
+
+	/** Make + model. For some vehicles Vegvesen's model already starts with the make ("Mazda CX-5"): not twice. */
+	public static function make_model( $make, $model ) {
+		if ( '' !== $make && preg_match( '/^' . preg_quote( $make, '/' ) . '(?![\p{L}\p{N}])/iu', $model ) ) {
+			return $model;
+		}
+		return trim( $make . ' ' . $model );
 	}
 }
